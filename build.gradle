@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-group = 'org.example'
+group = 'org.chitchat'
 version = '1.0-SNAPSHOT'
 
 repositories {
@@ -11,7 +11,8 @@ repositories {
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket:4.1.0-M4")
-    implementation("org.projectlombok:lombok:1.18.44")
+    compileOnly 'org.projectlombok:lombok:1.18.44'
+    annotationProcessor 'org.projectlombok:lombok:1.18.44'
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
 }
