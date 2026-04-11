@@ -1,19 +1,23 @@
 package org.chitchat.model;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 
 @Data
+@Entity
 public class Message {
 
-    @NotBlank
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private String messageId;
     private String senderId;
-    @NotBlank
     private String receiverId;
-    @NotBlank
     private String content;
     private LocalDateTime timeStamp;
     private int sequenceId;
+    @ManyToOne
+    @JoinColumn(name = "chat_id")
+    private Chat chat;
 }

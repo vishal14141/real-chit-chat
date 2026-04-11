@@ -1,29 +1,52 @@
 package org.chitchat.service;
 
+import org.chitchat.model.Chat;
 import org.chitchat.model.Message;
+import org.chitchat.model.MessagePayload;
+import org.chitchat.repository.ChatRepository;
+import org.chitchat.repository.MessageRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class MessageService {
 
-    private Map<String, List<Message>> map = new ConcurrentHashMap<>();
+    @Autowired
+    private ChatRepository chatRepository;
 
-    public Message sendMessage(Message message){
-        // can't trust server
+    @Autowired
+    private MessageRepository messageRepository;
+
+
+    public MessagePayload sendMessage(MessagePayload payload) {
+        Message message = convertMessage(payload);
         message.setTimeStamp(LocalDateTime.now());
 
-        String key = message.getSenderId().compareTo(message.getReceiverId()) < 0 ?
-                message.getSenderId() + "_" + message.getReceiverId() :
-                message.getReceiverId() + "_" + message.getSenderId();
+        String key = payload.getSenderId().compareTo(payload.getReceiverId()) < 0 ?
+                payload.getSenderId() + "_" + payload.getReceiverId() :
+                payload.getReceiverId() + "_" + payload.getSenderId();
 
-        map.computeIfAbsent(key, _ -> new ArrayList<>()).add(message);
+        Chat chat = chatRepository.findByChatKey(key).orElseGet(() -> {
+            Chat newChat = new Chat();
+            newChat.setChatKey(key);
+            newChat.setTimeStamp(LocalDateTime.now());
+            return chatRepository.save(newChat);
+        });
 
+        message.setChat(chat);
+        messageRepository.save(message);
+        return payload;
+    }
+
+
+    private Message convertMessage(MessagePayload payload) {
+        Message message = new Message();
+        message.setTimeStamp(LocalDateTime.now());
+        message.setContent(payload.getContent());
+        message.setSenderId(payload.getSenderId());
+        message.setReceiverId(payload.getReceiverId());
         return message;
     }
 }

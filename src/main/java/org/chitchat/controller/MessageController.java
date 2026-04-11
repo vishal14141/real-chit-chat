@@ -2,7 +2,7 @@ package org.chitchat.controller;
 
 import lombok.extern.slf4j.Slf4j;
 import org.chitchat.config.WebSockerEventListener;
-import org.chitchat.model.Message;
+import org.chitchat.model.MessagePayload;
 import org.chitchat.service.MessageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -25,8 +25,8 @@ public class MessageController {
 
 
     @MessageMapping("/sendMessage")
-    public void sendMessage(@Payload Message message) {
-        Message saved = messageService.sendMessage(message);
+    public void sendMessage(@Payload MessagePayload message) {
+        MessagePayload saved = messageService.sendMessage(message);
         if (webSockerEventListener.isUserOnline(message.getReceiverId())) {
             simpMessagingTemplate.convertAndSendToUser(message.getReceiverId(), "/queue/message", saved);
         } else {
