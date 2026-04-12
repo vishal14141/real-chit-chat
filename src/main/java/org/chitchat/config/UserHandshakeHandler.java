@@ -1,4 +1,4 @@
-package org.chitchat.service;
+package org.chitchat.config;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
@@ -20,7 +20,7 @@ public class UserHandshakeHandler extends DefaultHandshakeHandler {
         String query = request.getURI().getQuery(); // userId=A
         String userId = "anonymous";
 
-        if(!query.isBlank() && query.startsWith("userId=")) userId = query.substring(7);
+        if (query != null && query.startsWith("userId=")) userId = query.substring(7);
         String finalUserId = userId;
         return () -> finalUserId;
     }

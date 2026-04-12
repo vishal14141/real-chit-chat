@@ -1,6 +1,9 @@
 package org.chitchat.config;
 
 import lombok.extern.slf4j.Slf4j;
+import org.chitchat.service.MessageService;
+import org.chitchat.service.OnlineUserService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
@@ -8,15 +11,16 @@ import org.springframework.web.socket.messaging.SessionConnectEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import java.security.Principal;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
 public class WebSockerEventListener {
 
-    private final Map<String, Set<String>> onlineUserMap = new ConcurrentHashMap<>();
+    @Autowired
+    private OnlineUserService onlineUserService;
+
+    @Autowired
+    private MessageService messageService;
 
 
     @EventListener
@@ -27,14 +31,9 @@ public class WebSockerEventListener {
         String sessionId = stompHeaderAccessor.getSessionId();
 
         if (principal != null) {
-
             String user = principal.getName();
-
-            if (!onlineUserMap.containsKey(user)) {
-                onlineUserMap.put(user, ConcurrentHashMap.newKeySet());
-                log.info("User Connected : {}", user);
-            }
-            onlineUserMap.get(user).add(sessionId);
+            onlineUserService.addUserSession(user, sessionId);
+            messageService.processPendingMessage(user);
         }
     }
 
@@ -46,21 +45,7 @@ public class WebSockerEventListener {
 
         if (principal != null) {
             String user = principal.getName();
-
-            Set<String> activeSessions = onlineUserMap.get(user);
-            if (activeSessions != null && activeSessions.contains(sessionId)) {
-                activeSessions.remove(sessionId);
-
-                // remove user is no active session for the user is there
-                if (activeSessions.isEmpty()) {
-                    onlineUserMap.remove(user);
-                    log.info("User Disconnected : {}", user);
-                }
-            }
+            onlineUserService.removeUserSession(user, sessionId);
         }
-    }
-
-    public boolean isUserOnline(String user) {
-        return onlineUserMap.containsKey(user);
     }
 }

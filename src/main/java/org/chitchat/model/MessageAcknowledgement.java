@@ -1,0 +1,19 @@
+package org.chitchat.model;
+
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class MessageAcknowledgement {
+
+    @NotBlank
+    private String messageId;
+    @NotBlank
+    private MessageStatus status;
+    @NotBlank
+    private int sequenceId;
+}
