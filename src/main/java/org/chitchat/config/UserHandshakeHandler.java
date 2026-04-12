@@ -1,5 +1,6 @@
-package org.chitchat.service;
+package org.chitchat.config;
 
+import org.chitchat.util.Constants;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.stereotype.Component;
@@ -18,9 +19,9 @@ public class UserHandshakeHandler extends DefaultHandshakeHandler {
             ServerHttpRequest request, WebSocketHandler wsHandler, Map<String, Object> attributes) {
 
         String query = request.getURI().getQuery(); // userId=A
-        String userId = "anonymous";
+        String userId = Constants.ANONYMOUS_USER;
 
-        if(!query.isBlank() && query.startsWith("userId=")) userId = query.substring(7);
+        if (query != null && query.startsWith("userId=")) userId = query.substring(7);
         String finalUserId = userId;
         return () -> finalUserId;
     }

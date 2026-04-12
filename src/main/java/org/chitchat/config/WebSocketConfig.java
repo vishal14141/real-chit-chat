@@ -1,6 +1,5 @@
 package org.chitchat.config;
 
-import org.chitchat.service.UserHandshakeHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
