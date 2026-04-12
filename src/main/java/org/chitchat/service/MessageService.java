@@ -12,8 +12,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static org.chitchat.util.Constants.ACK_DESTINATION;
-import static org.chitchat.util.Constants.MESSAGE_DESTINATION;
+import static org.chitchat.util.Constants.*;
 
 @Slf4j
 @Service
@@ -149,5 +148,10 @@ public class MessageService {
         messagePayload.setSenderId(message.getSenderId());
         messagePayload.setReceiverId(message.getReceiverId());
         return messagePayload;
+    }
+
+    public void sendTyping(String senderId, TypingPayload typingPayload) {
+        TypingPayload typingPayload1 = new TypingPayload(senderId, typingPayload.getReceiverId(), typingPayload.isTyping());
+        messageDeliveryService.sendTyping(typingPayload1.getReceiverId(), TYPING_DESTINATION, typingPayload1);
     }
 }

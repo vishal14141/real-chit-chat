@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.chitchat.model.MessageAcknowledgement;
 import org.chitchat.model.MessagePayload;
+import org.chitchat.model.TypingPayload;
 import org.chitchat.service.MessageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -42,6 +43,14 @@ public class MessageController {
         }
         String currentUser = principal.getName();
         messageService.updateStatus(ackList, currentUser);
+    }
+
+    @MessageMapping("/typing")
+    public void typing(@Payload TypingPayload typingPayload, Principal principal) {
+        if (principal == null || principal.getName() == null) {
+            return;
+        }
+        messageService.sendTyping(principal.getName(), typingPayload);
     }
 
 }
