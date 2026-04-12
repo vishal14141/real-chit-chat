@@ -14,6 +14,4 @@ public class MessageAcknowledgement {
     private String messageId;
     @NotBlank
     private MessageStatus status;
-    @NotBlank
-    private int sequenceId;
 }

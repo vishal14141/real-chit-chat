@@ -9,6 +9,7 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 
 import java.security.Principal;
 
@@ -22,6 +23,20 @@ public class WebSockerEventListener {
     @Autowired
     private MessageService messageService;
 
+    @EventListener
+    public void sessionSubscribeEvent(SessionSubscribeEvent sessionSubscribeEvent) {
+        StompHeaderAccessor stompHeaderAccessor = StompHeaderAccessor.wrap(sessionSubscribeEvent.getMessage());
+
+        Principal principal = stompHeaderAccessor.getUser();
+        String destination = stompHeaderAccessor.getDestination();
+
+        if (principal == null || destination == null || principal.getName() == null) return;
+
+        if (destination.endsWith("/queue/messages")) {
+            messageService.processPendingMessage(principal.getName());
+        }
+    }
+
 
     @EventListener
     public void handleConnectEvent(SessionConnectEvent connectEvent) {
@@ -33,7 +48,6 @@ public class WebSockerEventListener {
         if (principal != null) {
             String user = principal.getName();
             onlineUserService.addUserSession(user, sessionId);
-            messageService.processPendingMessage(user);
         }
     }
 

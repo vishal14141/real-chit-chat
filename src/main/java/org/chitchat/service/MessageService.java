@@ -48,7 +48,7 @@ public class MessageService {
         messageRepository.save(message);
 
         if (onlineUserService.isUserOnline(message.getReceiverId())) {
-            messageDeliveryService.deliverMessage(message.getReceiverId(), "/queue/messages", message);
+            messageDeliveryService.deliverMessage(message.getReceiverId(), "/queue/messages", convertMessage(message));
             message.setStatus(MessageStatus.DELIVERED);
         }
     }
@@ -86,14 +86,13 @@ public class MessageService {
                 updatedMessages.add(message);
 
                 senderMap.putIfAbsent(message.getSenderId(), new ArrayList<>());
-                senderMap.get(message.getSenderId()).add(new MessageAcknowledgement(message.getMessageId(), message.getStatus(), message.getSequenceId()));
+                senderMap.get(message.getSenderId()).add(new MessageAcknowledgement(message.getMessageId(), message.getStatus()));
             }
         }
         messageRepository.saveAll(updatedMessages);
 
         for (Map.Entry<String, List<MessageAcknowledgement>> entry : senderMap.entrySet()) {
             List<MessageAcknowledgement> list = entry.getValue();
-            list.sort(Comparator.comparingInt(MessageAcknowledgement::getSequenceId));
             list.forEach(m -> messageDeliveryService.deliverAck(entry.getKey(), "/queue/ack", m));
         }
     }
@@ -102,13 +101,15 @@ public class MessageService {
 
         log.info("Triggering pending message for user: {}", receiverId);
         List<Message> pendingMessageList = fetchPendingMessage(receiverId);
+        // sort so that message that is sent first will reach first.
+        pendingMessageList.sort(Comparator.comparingInt(Message::getSequenceId));
         List<Message> updatedList = new ArrayList<>();
 
         if (!onlineUserService.isUserOnline(receiverId)) return;
 
         for (Message message : pendingMessageList) {
             log.info("Delivering pending message to user : {} with content : {}", receiverId, message.toString());
-            messageDeliveryService.deliverMessage(receiverId, "/queue/messages", message);
+            messageDeliveryService.deliverMessage(receiverId, "/queue/messages", convertMessage(message));
             message.setStatus(MessageStatus.DELIVERED);
             updatedList.add(message);
         }
@@ -136,5 +137,14 @@ public class MessageService {
         message.setSenderId(payload.getSenderId());
         message.setReceiverId(payload.getReceiverId());
         return message;
+    }
+
+    private MessagePayload convertMessage(Message message) {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setContent(message.getContent());
+        messagePayload.setSequenceId(message.getSequenceId());
+        messagePayload.setSenderId(message.getSenderId());
+        messagePayload.setReceiverId(message.getReceiverId());
+        return messagePayload;
     }
 }
