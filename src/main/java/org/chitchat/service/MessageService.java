@@ -12,6 +12,9 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static org.chitchat.util.Constants.ACK_DESTINATION;
+import static org.chitchat.util.Constants.MESSAGE_DESTINATION;
+
 @Slf4j
 @Service
 public class MessageService {
@@ -48,7 +51,7 @@ public class MessageService {
         messageRepository.save(message);
 
         if (onlineUserService.isUserOnline(message.getReceiverId())) {
-            messageDeliveryService.deliverMessage(message.getReceiverId(), "/queue/messages", convertMessage(message));
+            messageDeliveryService.deliverMessage(message.getReceiverId(), MESSAGE_DESTINATION, convertMessage(message));
             message.setStatus(MessageStatus.DELIVERED);
         }
     }
@@ -93,7 +96,7 @@ public class MessageService {
 
         for (Map.Entry<String, List<MessageAcknowledgement>> entry : senderMap.entrySet()) {
             List<MessageAcknowledgement> list = entry.getValue();
-            list.forEach(m -> messageDeliveryService.deliverAck(entry.getKey(), "/queue/ack", m));
+            list.forEach(m -> messageDeliveryService.deliverAck(entry.getKey(), ACK_DESTINATION, m));
         }
     }
 
@@ -109,7 +112,7 @@ public class MessageService {
 
         for (Message message : pendingMessageList) {
             log.info("Delivering pending message to user : {} with content : {}", receiverId, message.toString());
-            messageDeliveryService.deliverMessage(receiverId, "/queue/messages", convertMessage(message));
+            messageDeliveryService.deliverMessage(receiverId, MESSAGE_DESTINATION, convertMessage(message));
             message.setStatus(MessageStatus.DELIVERED);
             updatedList.add(message);
         }

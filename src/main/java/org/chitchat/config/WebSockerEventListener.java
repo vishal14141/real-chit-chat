@@ -3,6 +3,7 @@ package org.chitchat.config;
 import lombok.extern.slf4j.Slf4j;
 import org.chitchat.service.MessageService;
 import org.chitchat.service.OnlineUserService;
+import org.chitchat.util.Constants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -32,7 +33,7 @@ public class WebSockerEventListener {
 
         if (principal == null || destination == null || principal.getName() == null) return;
 
-        if (destination.endsWith("/queue/messages")) {
+        if (destination.endsWith(Constants.MESSAGE_DESTINATION)) {
             messageService.processPendingMessage(principal.getName());
         }
     }
