@@ -1,8 +1,10 @@
 package org.chitchat.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,6 +14,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class OnlineUserService {
 
     private final Map<String, Set<String>> onlineUserMap = new ConcurrentHashMap<>();
+
+    @Autowired
+    private UserService userService;
 
     public void addUserSession(String user, String sessionId) {
         if (!onlineUserMap.containsKey(user)) {
@@ -30,6 +35,7 @@ public class OnlineUserService {
             // remove user is no active session for the user is there
             if (activeSessions.isEmpty()) {
                 onlineUserMap.remove(user);
+                userService.updateLastSeen(user, LocalDateTime.now());
                 log.info("User Disconnected : {}", user);
             }
         }

@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.chitchat.model.*;
 import org.chitchat.repository.ChatRepository;
 import org.chitchat.repository.MessageRepository;
+import org.chitchat.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,39 +31,83 @@ public class MessageService {
     @Autowired
     private OnlineUserService onlineUserService;
 
+    @Autowired
+    private UserRepository userRepository;
+
 
     @Transactional
     public void processMessage(MessagePayload payload) {
-        Message message = convertMessage(payload);
-        message.setCreatedAt(LocalDateTime.now());
 
-        String key = payload.getSenderId().compareTo(payload.getReceiverId()) < 0 ?
-                payload.getSenderId() + "_" + payload.getReceiverId() :
-                payload.getReceiverId() + "_" + payload.getSenderId();
+        String senderId = payload.getSenderId();
+        String receiverId = payload.getReceiverId();
 
-        Chat chat = chatRepository.findByChatKey(key).orElseGet(() -> createNewChat(key));
+        Optional<User> optionalSender = userRepository.findById(senderId);
+        Optional<User> optionalReceiver = userRepository.findById(receiverId);
+
+        // TODO need to remove it once the user registration feature is enabled
+        User sender = null;
+        User receiver = null;
+
+        if (optionalSender.isEmpty()) {
+            sender = new User();
+            sender.setUserId(payload.getSenderId());
+            sender.setCreatedAt(LocalDateTime.now());
+            sender.setLastSeen(LocalDateTime.now());
+            sender = userRepository.save(sender);
+            log.info("New User created with userId : {}", senderId);
+        } else {
+            sender = optionalSender.get();
+        }
+
+        if (optionalReceiver.isEmpty()) {
+            receiver = new User();
+            receiver.setUserId(payload.getReceiverId());
+            receiver.setCreatedAt(LocalDateTime.now());
+            receiver.setLastSeen(LocalDateTime.now());
+            receiver = userRepository.save(receiver);
+            log.info("New User created with userId : {}", receiverId);
+        } else {
+            receiver = optionalReceiver.get();
+        }
+
+        // get chat
+        String key = senderId.compareTo(receiverId) < 0 ? senderId + "_" + receiverId : receiverId + "_" + senderId;
+
+        User finalSender = sender;
+        User finalReceiver = receiver;
+        Chat chat = chatRepository.findByChatKey(key).orElseGet(() -> createNewChat(key, Set.of(finalSender, finalReceiver)));
+
         int nextSequenceId = chat.getLastSequenceId() + 1;
 
         chat.setLastSequenceId(nextSequenceId);
+
+        Message message = new Message();
+
+        message.setContent(payload.getContent());
+        message.setCreatedAt(LocalDateTime.now());
+        message.setSender(sender);
         message.setChat(chat);
         message.setSequenceId(nextSequenceId);
         message.setStatus(MessageStatus.SENT);
         messageRepository.save(message);
 
-        if (onlineUserService.isUserOnline(message.getReceiverId())) {
-            messageDeliveryService.deliverMessage(message.getReceiverId(), MESSAGE_DESTINATION, convertMessage(message));
+        if (onlineUserService.isUserOnline(receiverId)) {
+            messageDeliveryService.deliverMessage(receiverId, MESSAGE_DESTINATION, convertMessage(message));
             message.setStatus(MessageStatus.DELIVERED);
+            messageRepository.save(message);
         }
     }
 
-    private Chat createNewChat(String chatKey) {
-
+    private Chat createNewChat(String chatKey, Set<User> participants) {
         try {
             Chat newChat = new Chat();
             newChat.setChatKey(chatKey);
-            newChat.setTimeStamp(LocalDateTime.now());
+            newChat.setCreatedAt(LocalDateTime.now());
+            newChat.setParticipants(participants);
             newChat.setLastSequenceId(0);
-            return chatRepository.save(newChat);
+            Chat chat = chatRepository.save(newChat);
+            log.info("New chat created with chatKey as {}", chat);
+            return chat;
         } catch (Exception e) {
             return chatRepository.findByChatKey(chatKey).orElseThrow();
         }
@@ -80,21 +125,26 @@ public class MessageService {
 
         for (MessageAcknowledgement ack : ackList) {
             Message message = map.get(ack.getMessageId());
+            if (message == null) continue;
 
-            if (message == null || !message.getReceiverId().equals(currentUser)) continue;
+            // check so that no malicious sender sends the ack
+            boolean isParticipant = message.getChat().getParticipants().stream().anyMatch(m -> m.getUserId().equals(currentUser));
+
+            if (!isParticipant || message.getSender().getUserId().equals(currentUser) || message.getStatus().equals(ack.getStatus()))
+                continue;
 
             if (isValidTransition(message.getStatus(), ack.getStatus())) {
+                log.info("Received ACK status for message with messageId : {} and ack status {}", message.getMessageId(), ack.getStatus());
                 message.setStatus(ack.getStatus());
                 updatedMessages.add(message);
-
-                senderMap.putIfAbsent(message.getSenderId(), new ArrayList<>());
-                senderMap.get(message.getSenderId()).add(new MessageAcknowledgement(message.getMessageId(), message.getStatus()));
+                senderMap.computeIfAbsent(message.getSender().getUserId(), _ -> new ArrayList<>()).add(new MessageAcknowledgement(message.getMessageId(), message.getStatus(), message.getSequenceId()));
             }
         }
         messageRepository.saveAll(updatedMessages);
 
         for (Map.Entry<String, List<MessageAcknowledgement>> entry : senderMap.entrySet()) {
             List<MessageAcknowledgement> list = entry.getValue();
+            list.sort(Comparator.comparingInt(MessageAcknowledgement::getSequenceId));
             list.forEach(m -> messageDeliveryService.deliverAck(entry.getKey(), ACK_DESTINATION, m));
         }
     }
@@ -105,17 +155,10 @@ public class MessageService {
         List<Message> pendingMessageList = fetchPendingMessage(receiverId);
         // sort so that message that is sent first will reach first.
         pendingMessageList.sort(Comparator.comparingInt(Message::getSequenceId));
-        List<Message> updatedList = new ArrayList<>();
-
-        if (!onlineUserService.isUserOnline(receiverId)) return;
 
         for (Message message : pendingMessageList) {
-            log.info("Delivering pending message to user : {} with content : {}", receiverId, message.toString());
             messageDeliveryService.deliverMessage(receiverId, MESSAGE_DESTINATION, convertMessage(message));
-            message.setStatus(MessageStatus.DELIVERED);
-            updatedList.add(message);
         }
-        messageRepository.saveAll(updatedList);
     }
 
     // fetch all the PENDING message for the last one week of the user
@@ -123,7 +166,7 @@ public class MessageService {
 
         log.info("Fetching the pending messages for user : {}", receiverId);
         LocalDateTime localDateTime = LocalDateTime.now().minusWeeks(1);
-        List<Message> list = messageRepository.findByReceiverIdAndStatusAndCreatedAtAfter(
+        List<Message> list = messageRepository.findPendingMessages(
                 receiverId, MessageStatus.SENT, localDateTime);
         log.info("Pending messages count : {}", list.size());
         return list;
@@ -133,20 +176,11 @@ public class MessageService {
         return prevStatus == MessageStatus.SENT && nextStatus == MessageStatus.DELIVERED || prevStatus == MessageStatus.DELIVERED && nextStatus == MessageStatus.READ;
     }
 
-    private Message convertMessage(MessagePayload payload) {
-        Message message = new Message();
-        message.setContent(payload.getContent());
-        message.setSenderId(payload.getSenderId());
-        message.setReceiverId(payload.getReceiverId());
-        return message;
-    }
-
     private MessagePayload convertMessage(Message message) {
         MessagePayload messagePayload = new MessagePayload();
         messagePayload.setContent(message.getContent());
         messagePayload.setSequenceId(message.getSequenceId());
-        messagePayload.setSenderId(message.getSenderId());
-        messagePayload.setReceiverId(message.getReceiverId());
+        messagePayload.setSenderId(message.getSender().getUserId());
         return messagePayload;
     }
 

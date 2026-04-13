@@ -8,7 +8,6 @@ import java.time.LocalDateTime;
 @Data
 public class MessagePayload {
 
-    @NotBlank
     private String senderId;
     @NotBlank
     private String receiverId;

@@ -28,6 +28,7 @@ public class MessageController {
             log.error("Unauthorized message attempt");
             return;
         }
+
         String currentUser = principal.getName();
         log.info("Message received from {}", currentUser);
 
@@ -42,6 +43,7 @@ public class MessageController {
             return;
         }
         String currentUser = principal.getName();
+        log.info("Received ack from user {}", principal.getName());
         messageService.updateStatus(ackList, currentUser);
     }
 
@@ -50,6 +52,7 @@ public class MessageController {
         if (principal == null || principal.getName() == null) {
             return;
         }
+        log.info("Typing event received from user : {}", principal.getName());
         messageService.sendTyping(principal.getName(), typingPayload);
     }
 

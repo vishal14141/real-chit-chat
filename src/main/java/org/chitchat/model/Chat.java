@@ -1,28 +1,33 @@
 package org.chitchat.model;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.ToString;
+import lombok.Getter;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
-@Data
+@Getter
+@Setter
 @Entity
 public class Chat {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    @ToString.Exclude
     private String chatId;
     @Column(unique = true)
     private String chatKey;
-    private LocalDateTime timeStamp;
+    private LocalDateTime createdAt;
     private int lastSequenceId;
-    @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL)
-    @JsonManagedReference
-    @ToString.Exclude
+
+    @ManyToMany
+    @JoinTable(name = "chat_user",
+            joinColumns = @JoinColumn(name = "chat_id"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"))
+    private Set<User> participants;
+
+    @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Message> messageList;
 
 }

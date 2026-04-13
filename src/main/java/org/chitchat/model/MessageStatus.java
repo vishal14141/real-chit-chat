@@ -2,6 +2,9 @@ package org.chitchat.model;
 
 public enum MessageStatus {
 
-    SENT, DELIVERED, READ
+    SENT("SENT"), DELIVERED("DELIVERED"), READ("READ");
 
+    MessageStatus(String sent) {
+        
+    }
 }
