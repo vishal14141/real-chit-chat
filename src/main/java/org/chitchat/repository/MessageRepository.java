@@ -16,8 +16,8 @@ public interface MessageRepository extends JpaRepository<Message, String> {
     @Query("""
                 SELECT m FROM Message m
                 JOIN m.chat c
-                JOIN c.participants p
-                WHERE p.userId = :receiverId
+                JOIN c.participants cp
+                WHERE cp.user.userId = :receiverId
                   AND m.sender.userId <> :receiverId
                   AND m.status = :status
                   AND m.createdAt > :time

@@ -1,9 +1,8 @@
 package org.chitchat.model;
 
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.ManyToMany;
+import jakarta.persistence.OneToMany;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -19,6 +18,6 @@ public class User {
     private String userId;
     private LocalDateTime createdAt;
     private LocalDateTime lastSeen;
-    @ManyToMany(mappedBy = "participants", fetch = FetchType.LAZY)
-    private Set<Chat> chats;
+    @OneToMany(mappedBy = "user")
+    private Set<ChatParticipant> chats;
 }

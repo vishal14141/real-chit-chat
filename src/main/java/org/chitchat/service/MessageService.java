@@ -2,6 +2,7 @@ package org.chitchat.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.chitchat.model.*;
+import org.chitchat.repository.ChatParticipantRepository;
 import org.chitchat.repository.ChatRepository;
 import org.chitchat.repository.MessageRepository;
 import org.chitchat.repository.UserRepository;
@@ -21,18 +22,16 @@ public class MessageService {
 
     @Autowired
     private ChatRepository chatRepository;
-
     @Autowired
     private MessageRepository messageRepository;
-
     @Autowired
     private MessageDeliveryService messageDeliveryService;
-
     @Autowired
     private OnlineUserService onlineUserService;
-
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ChatParticipantRepository chatParticipantRepository;
 
 
     @Transactional
@@ -41,10 +40,10 @@ public class MessageService {
         String senderId = payload.getSenderId();
         String receiverId = payload.getReceiverId();
 
+        // TODO need to remove it once the user registration feature is enabled
         Optional<User> optionalSender = userRepository.findById(senderId);
         Optional<User> optionalReceiver = userRepository.findById(receiverId);
 
-        // TODO need to remove it once the user registration feature is enabled
         User sender = null;
         User receiver = null;
 
@@ -78,11 +77,9 @@ public class MessageService {
         Chat chat = chatRepository.findByChatKey(key).orElseGet(() -> createNewChat(key, Set.of(finalSender, finalReceiver)));
 
         int nextSequenceId = chat.getLastSequenceId() + 1;
-
         chat.setLastSequenceId(nextSequenceId);
 
         Message message = new Message();
-
         message.setContent(payload.getContent());
         message.setCreatedAt(LocalDateTime.now());
         message.setSender(sender);
@@ -91,26 +88,43 @@ public class MessageService {
         message.setStatus(MessageStatus.SENT);
         messageRepository.save(message);
 
-        if (onlineUserService.isUserOnline(receiverId)) {
+        ChatParticipant receiverParticipant = chatParticipantRepository.findByChatAndUser(chat, sender);
+        receiverParticipant.setUnreadCount(receiverParticipant.getUnreadCount() + 1);
+        chatParticipantRepository.save(receiverParticipant);
+
+        // try instant delivery of message of user is active in one of the session
+        if (onlineUserService.isUserOnline(receiverId))
             messageDeliveryService.deliverMessage(receiverId, MESSAGE_DESTINATION, convertMessage(message));
-            message.setStatus(MessageStatus.DELIVERED);
-            messageRepository.save(message);
-        }
+
     }
 
-    private Chat createNewChat(String chatKey, Set<User> participants) {
+    private Chat createNewChat(String chatKey, Set<User> users) {
         try {
             Chat newChat = new Chat();
             newChat.setChatKey(chatKey);
             newChat.setCreatedAt(LocalDateTime.now());
-            newChat.setParticipants(participants);
             newChat.setLastSequenceId(0);
             Chat chat = chatRepository.save(newChat);
+            chat.setParticipants(createParticipants(chat, users));
+            chat = chatRepository.save(newChat);
             log.info("New chat created with chatKey as {}", chat);
             return chat;
         } catch (Exception e) {
             return chatRepository.findByChatKey(chatKey).orElseThrow();
         }
+    }
+
+    private Set<ChatParticipant> createParticipants(Chat chat, Set<User> users) {
+        Set<ChatParticipant> chatParticipants = new HashSet<>();
+
+        for (User user : users) {
+            ChatParticipant chatParticipant = new ChatParticipant();
+            chatParticipant.setUser(user);
+            chatParticipant.setUnreadCount(0);
+            chatParticipant.setChat(chat);
+            chatParticipants.add(chatParticipant);
+        }
+        return chatParticipants;
     }
 
     @Transactional
@@ -128,13 +142,21 @@ public class MessageService {
             if (message == null) continue;
 
             // check so that no malicious sender sends the ack
-            boolean isParticipant = message.getChat().getParticipants().stream().anyMatch(m -> m.getUserId().equals(currentUser));
+            boolean isParticipant = message.getChat().getParticipants().stream().anyMatch(cp -> cp.getUser().getUserId().equals(currentUser));
 
             if (!isParticipant || message.getSender().getUserId().equals(currentUser) || message.getStatus().equals(ack.getStatus()))
                 continue;
 
             if (isValidTransition(message.getStatus(), ack.getStatus())) {
                 log.info("Received ACK status for message with messageId : {} and ack status {}", message.getMessageId(), ack.getStatus());
+
+                // marking all the messages as read for particular chat_participant once the status READ is received
+                if (ack.getStatus().equals(MessageStatus.READ)) {
+                    ChatParticipant chatParticipant = chatParticipantRepository.findByChatAndUser_UserId(message.getChat(), currentUser);
+                    chatParticipant.setUnreadCount(0);
+                    chatParticipantRepository.save(chatParticipant);
+                }
+
                 message.setStatus(ack.getStatus());
                 updatedMessages.add(message);
                 senderMap.computeIfAbsent(message.getSender().getUserId(), _ -> new ArrayList<>()).add(new MessageAcknowledgement(message.getMessageId(), message.getStatus(), message.getSequenceId()));
@@ -142,6 +164,7 @@ public class MessageService {
         }
         messageRepository.saveAll(updatedMessages);
 
+        // trying delivery of ACK to the sender after updating status
         for (Map.Entry<String, List<MessageAcknowledgement>> entry : senderMap.entrySet()) {
             List<MessageAcknowledgement> list = entry.getValue();
             list.sort(Comparator.comparingInt(MessageAcknowledgement::getSequenceId));

@@ -5,7 +5,6 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Set;
 
 @Getter
@@ -21,13 +20,6 @@ public class Chat {
     private LocalDateTime createdAt;
     private int lastSequenceId;
 
-    @ManyToMany
-    @JoinTable(name = "chat_user",
-            joinColumns = @JoinColumn(name = "chat_id"),
-            inverseJoinColumns = @JoinColumn(name = "user_id"))
-    private Set<User> participants;
-
-    @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<Message> messageList;
-
+    @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL)
+    private Set<ChatParticipant> participants;
 }
